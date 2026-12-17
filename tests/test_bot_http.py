@@ -1,9 +1,17 @@
+"""Bot API transport test: real HTTP against a local stub server."""
+
+from __future__ import annotations
+
 import json
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
-from antigravity_free import telegram_bridge as bridge
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from antigravity_free import telegram_bridge as bridge  # noqa: E402
 
 TOKEN = "123:local_stub_only_1234567890"
 
