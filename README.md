@@ -1,0 +1,100 @@
+# antigravity-free
+
+Run Google's Antigravity CLI with your own local model or an OpenAI-compatible provider.
+The loopback proxy translates the Gemini API into Chat Completions. It
+shuts down when the CLI exits.
+
+## Install
+
+Install [Antigravity CLI (`agy`)](https://antigravity.google/docs/cli) and Python 3.9 or newer. This package has no runtime Python dependencies.
+
+```bash
+git clone https://github.com/zaid-wa-ai-172/Free-antigravity.git
+cd Free-antigravity
+pipx install .
+```
+
+Or run `python -m pip install .` in a virtual environment.
+
+## Run
+
+Start Ollama if it is not already running, then use a tool-capable model:
+
+```bash
+ollama pull qwen3-coder:30b
+antigravity-free run --provider ollama --model qwen3-coder:30b
+```
+
+For a hosted provider, put your own key in its environment variable (see the
+provider table) before running:
+
+```bash
+antigravity-free run --provider groq --model llama-3.3-70b-versatile
+```
+
+For any other Chat Completions endpoint:
+
+```bash
+antigravity-free run --provider custom --upstream http://localhost:8000/v1 --model my-model
+```
+
+Add `--key-env MY_API_KEY` when a custom endpoint requires a key. Model IDs in
+these examples are examples, not an availability or price guarantee. Use
+`antigravity-free models` for more examples, and confirm pricing and current models
+with your provider before use.
+
+Anything after `--` goes to `agy`. The launcher does not change Antigravity's
+normal permission prompts or add permission-bypass flags.
+
+The launcher hands `agy` a session-only settings file with `modelProvider: "gemini"`
+and your selected model. The file is removed on exit. Your normal Antigravity
+settings are not edited. The launcher sets a loopback `GOOGLE_GEMINI_BASE_URL` and
+a per-run proxy token in `GEMINI_API_KEY` for the child process. See
+[Google's custom Gemini endpoint documentation](https://antigravity.google/docs/gemini-api).
+
+The proxy accepts Gemini `generateContent` and `streamGenerateContent` requests,
+including system instructions, function calls and results. The upstream model
+must support tools for `agy` to use them. This targets `agy`, not the desktop app,
+and does not implement all Gemini features.
+
+## Providers
+
+| id | kind | key | base URL |
+| --- | --- | --- | --- |
+| `ollama` | local | none | `http://localhost:11434/v1` |
+| `lmstudio` | local | none | `http://localhost:1234/v1` |
+| `llamacpp` | local | none | `http://localhost:8080/v1` |
+| `groq` | free tier | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` |
+| `cerebras` | free tier | `CEREBRAS_API_KEY` | `https://api.cerebras.ai/v1` |
+| `nvidia_nim` | free credits | `NVIDIA_NIM_API_KEY` | `https://integrate.api.nvidia.com/v1` |
+| `openrouter` | free models | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
+| `gemini` | free tier | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `mistral` | free tier | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` |
+| `custom` | anything | `--key-env` | `--upstream` |
+
+## What this is not
+
+Use your own API key or a local model. This is not a subscription bridge. It does
+not reuse subscription credentials, impersonate any client, or bypass paid limits,
+quotas or rate limits. Provider terms and pricing still apply. This is an
+independent project, not affiliated with Google. Licensed under MIT.
+
+The proxy listens on loopback only and checks a local token before forwarding
+requests. Cloud requests send prompts, context, and tool results
+to the selected provider; read its data policies before sending sensitive code.
+Provider keys are loaded from environment variables, not from launcher arguments.
+The launcher sets a per-run token for the local client and removes known upstream
+key variables, plus any specified `--key-env`, from the child process environment.
+
+## Test
+
+```bash
+python -m unittest discover -s tests -t .
+python -m pip install .
+python tests/e2e_antigravity.py
+```
+
+The end-to-end test runs the installed launcher and Antigravity CLI 1.6.0 against a
+local stub. It checks the model ID, shell tool call, tool result round trip,
+and streamed answer. No live provider accounts or API keys are needed for CI.
+The test does not establish compatibility with every real backend or model.
