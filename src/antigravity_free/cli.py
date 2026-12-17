@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import providers, server
-from . import telegram_bridge, telegram_task
+from . import telegram_bridge, telegram_task, telegram_voice
 from .telegram_policy import ToolPolicy
 from .dashboard import DEFAULT_PORT as DASHBOARD_PORT, cmd_dashboard
 from .server import Config, DEFAULT_PORT
@@ -176,11 +176,24 @@ def cmd_telegram(args) -> int:
         env = {"GOOGLE_GEMINI_BASE_URL": "http://127.0.0.1:%d" % port, "GEMINI_API_KEY": token}
         return command, env, stdin, _telegram_reply
 
+    bridge_config = telegram_bridge.config_from_env(
+        label="antigravity-free", workspace=workspace, voice_provider=args.voice,
+        allowed_chats=args.allowed_chat or None,
+        state_dir=Path(args.state_dir).expanduser() if args.state_dir else None)
+    bridge_config.history_turns = args.history_turns
+
+    def answer(prompt, cancel):
+        return telegram_task.run_task(
+            runner, lambda: server.serve_in_thread(config, 0), configure, prompt, cancel)
+
     print("Telegram workspace: %s" % workspace, flush=True)
     print("Mode: %s" % ("Linux isolation" if args.isolated else "native CLI guardrails (not OS isolation)"),
           flush=True)
-    return telegram_bridge.serve(lambda prompt: telegram_task.run_task(
-        runner, lambda: server.serve_in_thread(config, 0), configure, prompt))
+    print("Voice notes: %s" % telegram_voice.describe(bridge_config.voice_provider), flush=True)
+    print("Chat history: on (%d turns per conversation)" % bridge_config.history_turns, flush=True)
+    print("Groups: %s" % (", ".join(str(c) for c in sorted(bridge_config.allowed_chats))
+                          if bridge_config.allowed_chats else "private chat only"), flush=True)
+    return telegram_bridge.serve(answer, bridge_config)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -217,6 +230,13 @@ def build_parser() -> argparse.ArgumentParser:
     telegram.add_argument("--workspace", required=True, help="absolute path to one dedicated project folder")
     telegram.add_argument("--cli-binary", help="path to the installed native CLI binary")
     telegram.add_argument("--isolated", action="store_true", help="require Linux bubblewrap isolation")
+    telegram.add_argument("--voice", choices=sorted(telegram_voice.PROVIDERS),
+                          help="voice-note transcription: off, local Whisper, or a hosted provider")
+    telegram.add_argument("--allowed-chat", type=int, action="append",
+                          help="extra numeric Telegram chat id the bot may answer in (group/supergroup)")
+    telegram.add_argument("--state-dir", help="folder for conversation history (default: user state folder)")
+    telegram.add_argument("--history-turns", type=int, default=40,
+                          help="how many earlier turns to send with each task")
     telegram.set_defaults(func=cmd_telegram)
 
     dashboard = sub.add_parser("dashboard", help="open the local setup dashboard")
