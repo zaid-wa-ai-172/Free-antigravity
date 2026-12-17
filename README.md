@@ -38,17 +38,17 @@ Press Ctrl+C in the dashboard terminal to stop it. It is not a hosted website.
 ## Telegram bot
 
 Run coding tasks from your phone through **your own Telegram bot**. The bot runs
-in the foreground on your computer and turns each private text message into a
-new `Antigravity` CLI task. It can make edits, not just answer questions. There is no
-chat history, group support, voice, or file attachment support. The dashboard
-and regular `run` command work as before.
+in the foreground on your computer and turns each message into a `Antigravity` CLI
+task. It can make edits, not just answer questions. Text, voice notes, file
+attachments, group chats, and conversation history all work. The dashboard and
+regular `run` command work as before.
 
 1. Create a dedicated bot with [@BotFather](https://t.me/BotFather) using `/newbot`.
    Keep the token private. Use a separate bot for each runner.
 2. Find your own **numeric Telegram user ID**, not your username. If you use a
    third-party lookup bot such as [@userinfobot](https://t.me/userinfobot), do not
-   send it your bot token. The runner accepts only a private chat whose sender
-   and chat ID both match your numeric ID.
+   send it your bot token. The runner accepts only messages from that numeric
+   user ID; in a private chat the chat id must match it too.
 3. Update this package, then set `TELEGRAM_BOT_TOKEN` and
    `TELEGRAM_ALLOWED_USER_ID` in the terminal that will run the bot. Start the
    runner with the absolute path to a dedicated project copy and an installed,
@@ -74,10 +74,67 @@ been tested with this feature.
    coding task. Example: `Add a short project description to README.md.` Use a
    disposable copy and review changes before merging. Ctrl+C stops polling.
 
+### What the bot accepts
+
+| Input | Behavior |
+| --- | --- |
+| Text | Runs as a coding task in the workspace. |
+| Voice note | Transcribed first, then run as a task. Needs a transcription provider (see below). |
+| File or photo | Saved into `<workspace>/telegram-inbox/` and named in the task, so the CLI can open it. Limit 20 MB; code, text, data, PDF, image, and archive types only. |
+| Group chat | Only chat IDs you list with `--allowed-chat` or `TELEGRAM_ALLOWED_CHAT_IDS`. In a group the bot answers only when you @mention it or reply to one of its messages, and only messages from your own numeric user ID are accepted. |
+
+### Commands
+
+| Command | Behavior |
+| --- | --- |
+| `/help` | What the bot can do. |
+| `/new` | Start a fresh conversation. Earlier messages stay on disk but are not sent again. |
+| `/stats` | Active task, queued tasks, conversation and turn counts. |
+| `/stop` | Cancel the running task. Reply to one of the bot's messages with `/stop` to cancel only that request. |
+| `/clear` | Forget this chat's conversations and delete their messages. Reply with `/clear` to forget only that message. |
+
+Commands work as `/name` or `/name@yourbot` in groups. While a task runs the bot
+keeps listening, so `/stop` and `/stats` answer immediately.
+
+### Conversation history
+
+Each chat keeps one conversation, so a follow-up like "now add a test for that"
+sees the earlier turns. History is one JSON file in your user state folder
+(`~/.local/state/telegram-bot/history.json` on Linux and macOS,
+`%LOCALAPPDATA%\telegram-bot\history.json` on Windows) unless you pass
+`--state-dir`. The last `--history-turns` turns (default 40) go with each task.
+`/new` starts over without deleting anything; `/clear` deletes the stored
+history and its messages in the chat.
+
+### Voice notes
+
+Voice notes stay off until you name a provider. Telegram sends them as OGG/Opus.
+
+```bash
+# Hosted OpenAI-compatible transcription endpoint
+export TELEGRAM_VOICE_PROVIDER=groq            # or openai, together
+export GROQ_API_KEY=...                        # or OPENAI_API_KEY / TOGETHER_API_KEY
+export TELEGRAM_VOICE_MODEL=whisper-large-v3   # optional; provider default otherwise
+
+# Or local Whisper: no key, and the audio never leaves your machine
+pip install faster-whisper                     # or openai-whisper, which needs ffmpeg
+export TELEGRAM_VOICE_PROVIDER=local
+export TELEGRAM_VOICE_MODEL=small
+```
+
+`--voice groq` does the same as the environment variable. `TELEGRAM_VOICE_API_KEY`
+overrides the provider key, and `TELEGRAM_VOICE_BASE_URL` points at any other
+OpenAI-compatible endpoint. With voice off the bot says voice notes are
+disabled instead of failing silently. NVIDIA NIM's hosted Whisper speaks gRPC
+only, so it is not wired in here; a self-hosted NIM container that exposes
+`/v1/audio/transcriptions` works through `TELEGRAM_VOICE_BASE_URL` with
+`TELEGRAM_VOICE_PROVIDER=openai`.
+
 **This grants file-edit access to that Telegram account.** Keep the bot token
 and your Telegram account private. The bridge does not save or log the token,
 and does not pass it to the coding CLI. Do not put the token in source, the
-workspace, a CLI argument, a bot message, or your screenshots. Rotate a leaked
+workspace, a CLI argument, a bot message, or your screenshots. A file you send
+the bot is written into the workspace inbox, so treat it as part of the project. Rotate a leaked
 token in BotFather. No task runs from an unauthorized sender or group, and no
 Telegram text is passed directly to a shell. The model still chooses what local
 operations to attempt, so use only a trusted project copy without secrets.
