@@ -39,6 +39,7 @@ class Config:
     reasoning_effort: Optional[str] = None
     verbose: bool = False
     client_token: Optional[str] = None
+    tool_policy: Any = None
 
     def route_for(self, requested_model: str) -> Route:
         provider_id, model = provider_registry.split_model_slug(requested_model)
@@ -126,6 +127,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     # -- plumbing --------------------------------------------------------
+    def _upstream_chunks(self, upstream):
+        chunks = iter_chunks(upstream)
+        guard = self.config.tool_policy
+        return guard.stream(chunks) if guard else chunks
+
     def _read_json(self) -> Dict[str, Any]:
         length = int(self.headers.get("content-length") or 0)
         raw = self.rfile.read(length) if length else b"{}"
@@ -219,12 +225,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": {"code": 400, "message": str(error)}})
             return
 
+        if self.config.tool_policy:
+            self.config.tool_policy.select(payload)
+
         reply = gemini.GeminiReply(route.model)
         if stream:
             self._start_sse()
             try:
                 with open_upstream(route, payload) as upstream:
-                    for chunk in iter_chunks(upstream):
+                    for chunk in self._upstream_chunks(upstream):
                         for piece in reply.feed(chunk):
                             self._write_chunk(
                                 ("data: %s\n\n" % json.dumps(piece)).encode())
@@ -242,6 +251,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with open_upstream(route, payload) as upstream:
                 chunk = json.loads(upstream.read() or b"{}")
+                if self.config.tool_policy:
+                    self.config.tool_policy.check(chunk)
         except Exception as error:  # noqa: BLE001 - surfaced to the client
             self._send_json(
                 502, {"error": {"code": 502, "message": str(error)}})
