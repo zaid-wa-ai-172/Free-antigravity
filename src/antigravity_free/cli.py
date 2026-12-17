@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from . import providers, server
+from .dashboard import DEFAULT_PORT as DASHBOARD_PORT, cmd_dashboard
 from .server import Config, DEFAULT_PORT
 
 def cmd_models(args) -> int:
@@ -124,6 +125,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("agy_args", nargs=argparse.REMAINDER,
                              help="arguments passed to agy (put them after --)")
     run.set_defaults(func=cmd_run)
+
+    dashboard = sub.add_parser("dashboard", help="open the local setup dashboard")
+    dashboard.add_argument("--port", type=int, default=DASHBOARD_PORT,
+                           help="dashboard port (0 picks a free port)")
+    dashboard.add_argument("--no-open", action="store_true", help="print the URL without opening a browser")
+    dashboard.set_defaults(func=cmd_dashboard)
 
     models = sub.add_parser("models", help="list known providers and models")
     models.set_defaults(func=cmd_models)
