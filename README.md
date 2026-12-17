@@ -16,6 +16,25 @@ pipx install .
 
 Or run `python -m pip install .` in a virtual environment.
 
+## Local dashboard
+
+Already installed? From your clone, run `git pull` and `pipx install --force .`
+(or rerun the pip install command in your virtual environment).
+
+```bash
+antigravity-free dashboard
+```
+
+This starts a browser-based setup dashboard at `http://127.0.0.1:8769/` on
+**your computer**, separate from the CLI proxy. It opens the browser if available.
+Choose a provider and model, then copy the generated launch command into your
+terminal. Hosted provider keys go in your terminal environment, not in the
+browser. The dashboard does not run the CLI, check keys, or send prompts.
+It has no runtime dependencies and makes no external requests on its own.
+
+Use `--no-open` to print the URL only, or `--port 0` to pick an available port.
+Press Ctrl+C in the dashboard terminal to stop it. It is not a hosted website.
+
 ## Run
 
 Start Ollama if it is not already running, then use a tool-capable model:

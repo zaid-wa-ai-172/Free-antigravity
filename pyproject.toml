@@ -30,4 +30,4 @@ Homepage = "https://github.com/zaid-wa-ai-172/Free-antigravity"
 where = ["src"]
 
 [tool.setuptools.package-data]
-antigravity_free = ["py.typed"]
+antigravity_free = ["py.typed", "dashboard.html", "dashboard.css", "dashboard.js"]
