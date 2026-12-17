@@ -14,10 +14,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 NATIVE_PROXY_PORT = 18270
-TASK_TIMEOUT = 240
+TASK_TIMEOUT = 900
 MAX_WORKSPACE_ENTRIES = 60000
 # No message content comes through this script or argv. The CLI receives it on stdin.
 START = '''
@@ -93,6 +94,40 @@ def _elf(path: Path) -> bool:
         return False
     with path.open("rb") as executable:
         return executable.read(4) == b"\x7fELF"
+
+
+class TaskCancelled(Exception):
+    """Raised when the owner stops a task from the chat."""
+
+
+def _stop(process):
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+def _run_process(argv, stdin_text, env, cancel=None, cwd=None):
+    """Run one CLI process, killing it promptly when the owner sends /stop."""
+    process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, cwd=cwd, env=env, text=True,
+                               encoding="utf-8", errors="replace")
+    deadline = time.monotonic() + TASK_TIMEOUT
+    payload = stdin_text
+    while True:
+        try:
+            out, _err = process.communicate(input=payload, timeout=0.25)
+            return process.returncode, out
+        except subprocess.TimeoutExpired:
+            payload = None
+            if cancel is not None and cancel.is_set():
+                _stop(process)
+                process.communicate()
+                raise TaskCancelled() from None
+            if time.monotonic() > deadline:
+                _stop(process)
+                process.communicate()
+                raise RuntimeError("The coding task timed out.") from None
 
 
 class _Relay(getattr(socketserver, "ThreadingUnixStreamServer", object)):
@@ -173,20 +208,19 @@ class Sandbox:
         if result.returncode:
             raise ValueError("Linux sandbox is unavailable or incompatible; no unsandboxed tasks will run.")
 
-    def run(self, runtime: Path, vendor_args, client_env, prompt: str) -> str:
+    def run(self, runtime: Path, vendor_args, client_env, prompt: str, cancel=None) -> str:
         verify_workspace(self.root)
         flags = [*self._prefix(), "--bind", str(self.root), "/workspace", "--chdir", "/workspace",
                  "--ro-bind", str(runtime), "/bridge", "--ro-bind", str(self.cli), "/vendor-cli"]
         for name, value in client_env.items():
             flags.extend(["--setenv", name, value])
-        result = subprocess.run(
+        code, out = _run_process(
             [*flags, "--", "/usr/bin/sh", "-c", START, "vendor", "/vendor-cli", *vendor_args],
-            input=prompt, env={}, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=TASK_TIMEOUT,
+            prompt, {}, cancel=cancel,
         )
-        if result.returncode:
+        if code:
             raise RuntimeError("The native CLI task failed.")
-        return result.stdout
+        return out
 
 
 class NativeGuardrails:
@@ -198,7 +232,7 @@ class NativeGuardrails:
         if not self.cli.is_file():
             raise ValueError("Install the vendor CLI or pass --cli-binary with its path.")
 
-    def run(self, runtime: Path, vendor_args, client_env, prompt: str) -> str:
+    def run(self, runtime: Path, vendor_args, client_env, prompt: str, cancel=None) -> str:
         verify_workspace(self.root)
         home = runtime / "home"
         home.mkdir()
@@ -218,15 +252,14 @@ class NativeGuardrails:
         env.update(client_env)
         if self.cli.suffix.lower() in {".cmd", ".bat"}:
             raise ValueError("Pass --cli-binary with the native .exe rather than a shell wrapper.")
-        result = subprocess.run([str(self.cli), *vendor_args], input=prompt, cwd=self.root,
-                                env=env, capture_output=True, text=True, encoding="utf-8",
-                                errors="replace", timeout=TASK_TIMEOUT)
-        if result.returncode:
+        code, out = _run_process([str(self.cli), *vendor_args], prompt, env, cancel=cancel,
+                                 cwd=str(self.root))
+        if code:
             raise RuntimeError("The native CLI task failed.")
-        return result.stdout
+        return out
 
 
-def run_task(runner, make_proxy, configure, prompt: str):
+def run_task(runner, make_proxy, configure, prompt: str, cancel=None):
     """The Bot API token never enters a native CLI subprocess or its workspace."""
     isolated = isinstance(runner, Sandbox)
     with tempfile.TemporaryDirectory(prefix="free-telegram-", dir="/tmp" if isolated else None) as path:
@@ -237,7 +270,7 @@ def run_task(runner, make_proxy, configure, prompt: str):
             relay = provider_socket(runtime, handle.server_port) if isolated else contextlib.nullcontext()
             with relay:
                 argv, env, stdin, extract = configure(runtime, port, isolated, prompt)
-                return extract(runner.run(runtime, argv, env, stdin))
+                return extract(runner.run(runtime, argv, env, stdin, cancel))
         finally:
             handle.shutdown()
             handle.server_close()
