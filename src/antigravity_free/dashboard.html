@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Free-antigravity · Local dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="dashboard.js" defer></script>
+</head>
+<body>
+  <header class="top"><div class="wrap bar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">✦</span>Free-antigravity</a>
+    <span class="status">● &nbsp; Local dashboard</span>
+  </div></header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow">Antigravity CLI / LOCAL SETUP</p>
+      <h1 id="title">Choose a model.<br><em>Run it your way.</em></h1>
+      <p>Set up Antigravity CLI with a local model or your own provider key. Build the command here, then run it in your terminal.</p>
+    </section>
+    <div class="grid">
+      <section class="panel" aria-labelledby="setup-title">
+        <p class="step">01 / CONFIGURE</p>
+        <h2 id="setup-title">Provider &amp; model</h2>
+        <noscript>JavaScript is needed for the dashboard. Run <code>antigravity-free models</code> for setup options.</noscript>
+        <p id="catalog-status" role="status">Loading provider catalog…</p>
+        <div id="config" hidden>
+          <label for="provider">Provider</label>
+          <select id="provider"></select>
+          <div id="provider-details" class="details">
+            <p id="provider-notes"></p>
+            <a id="provider-link" hidden>Provider docs ↗</a>
+          </div>
+          <label for="model">Model ID</label>
+          <input id="model" type="text" list="model-list" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Enter a model ID">
+          <datalist id="model-list"></datalist>
+          <p class="muted small">Suggestions are examples, not a live availability check.</p>
+          <div id="custom" hidden>
+            <label for="upstream">Chat Completions base URL</label>
+            <input id="upstream" type="url" maxlength="500" spellcheck="false" placeholder="http://localhost:8000/v1">
+            <label for="key-env">Key variable name (optional)</label>
+            <input id="key-env" type="text" maxlength="100" autocomplete="off" spellcheck="false" placeholder="MY_API_KEY">
+          </div>
+        </div>
+      </section>
+      <section class="panel launch" aria-labelledby="launch-title">
+        <p class="step">02 / LAUNCH</p>
+        <h2 id="launch-title">Run in terminal</h2>
+        <p id="key-guide" class="details">Use the provider catalog to choose a backend.</p>
+        <div class="terminal">
+          <div class="term-bar"><span>LAUNCH COMMAND</span><button id="copy" type="button" disabled>Copy</button></div>
+          <pre><code id="command">Waiting for model selection…</code></pre>
+        </div>
+        <p id="copy-status" role="status" class="small"></p>
+        <p class="muted small">This page does not send prompts, start the CLI, or check your keys. Hosted models may send code, prompts and tool results to the provider. Check its pricing and data policy first.</p>
+      </section>
+    </div>
+    <details class="panel guide">
+      <summary>Install &amp; CLI reference</summary>
+      <p>Install Python 3.9+ and <a href="https://antigravity.google/docs/cli">Antigravity CLI</a> (<code>agy</code>, tested with 1.6.0). Clone the project and install it with pipx:</p>
+      <pre><code>git clone https://github.com/zaid-wa-ai-172/Free-antigravity.git
+cd Free-antigravity
+pipx install .</code></pre>
+      <p>Or use <code>python -m pip install .</code> in a virtual environment.</p>
+      <p><code>antigravity-free models</code> lists examples. Arguments after <code>--</code> go to <code>agy</code>. The launcher uses session-only settings and does not change normal permission prompts.</p>
+    </details>
+    <footer><span>Use your own keys or a local model. No subscription reuse.</span><a href="https://github.com/zaid-wa-ai-172/Free-antigravity">GitHub ↗</a></footer>
+  </main>
+</body>
+</html>
